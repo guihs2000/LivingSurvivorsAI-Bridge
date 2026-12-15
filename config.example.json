@@ -1,0 +1,10 @@
+{
+  "provider": "gemini",
+  "geminiKey": "COLE_SUA_CHAVE_GRATUITA_DO_GOOGLE_AI_STUDIO_AQUI",
+  "groqKey": "",
+  "openaiKey": "",
+  "ollamaUrl": "http://127.0.0.1:11434",
+  "ollamaModel": "llama3:latest",
+  "voiceVolume": 1.5,
+  "port": 3000
+}

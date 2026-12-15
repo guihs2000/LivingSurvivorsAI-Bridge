@@ -1,0 +1,12 @@
+{
+  "name": "living-survivors-bridge",
+  "version": "1.0.0",
+  "description": "Servidor intermediario local em Node.js para conectar Project Zomboid Build 42 a APIs de IA",
+  "main": "server.js",
+  "scripts": {
+    "start": "node server.js"
+  },
+  "keywords": ["project-zomboid", "ai", "npc", "gemini", "groq", "ollama"],
+  "author": "Antigravity & acaiteriaJC",
+  "license": "MIT"
+}

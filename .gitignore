@@ -1,0 +1,6 @@
+# NUNCA envie suas chaves pessoais de API para o GitHub!
+config.json
+node_modules/
+*.log
+*.wav
+*.pcm
