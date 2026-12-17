@@ -1,7 +1,7 @@
 /**
  * Living Survivors AI - ai-providers.js
  * Modulo unificado de chamadas para APIs de IA generativa (Gemini, Groq, Ollama, OpenAI)
- * Integrado com a Campanha de 2 Atos da Clarice (8 anos - Season 1):
+ * Integrado com a Campanha de 2 Atos da Clarice (12 anos):
  *   - Ato I (Surpresa Preservada): Clarice pede socorro na casa distante em Irvington (102.2 MHz)
  *     SEM revelar ainda que precisara resgatar os pais em Louisville!
  *   - Ato II (Na Casa em Irvington -> Louisville): Ao chegar na casa, ela avisa que o pai (Guilherme, chamado carinhosamente de Gui) e
@@ -59,6 +59,42 @@ VISÃO 3D, AUDIÇÃO 3D E TELA EM TEMPO REAL DO JOGO (O QUE VOCÊ ESTÁ VENDO E 
 - Outros Companheiros do Grupo Visíveis Agora na Sua Visão 3D: ${v.companionsPresent || "apenas você e o jogador"}
 - Companheiros do Grupo que Você Já Conheceu Pessoalmente (Visão 3D): ${v.knownCompanions || "nenhum outro companheiro conhecido pessoalmente ainda"}
 - Relacionamentos e Memórias Sociais Recentes com o Grupo: ${v.socialMemorySummary || "nenhuma memória social registrada ainda"}`;
+}
+
+function buildPsychologySection(questContext, survivor) {
+  const ps = questContext?.psychology;
+  const sName = survivor?.fullname || "Sobrevivente";
+  const stress = ps?.stress ?? 30;
+  const morale = ps?.morale ?? 65;
+  const fear = ps?.fear ?? 25;
+  const energy = ps?.energy ?? 75;
+  const stub = ps?.stubbornness ?? 60;
+  const emp = ps?.empathy ?? 75;
+  const cour = ps?.courage ?? 65;
+  const indep = ps?.independence ?? 65;
+  const stance = ps?.stance || "OPINIONATED_ALLY";
+  const stanceReason = ps?.stanceReason || "Tem opinião própria e sentimentos humanos reais.";
+  const values = ps?.values || "Tem valores próprios e não concorda cegamente com tudo.";
+  const moodLabel = ps?.moodLabel || "Opinião Própria";
+  const feelings = ps?.recentFeelings || "nenhum atrito recente";
+
+  return `
+PSICOLOGIA HUMANA REAL E AUTONOMIA DE ${sName.toUpperCase()} (NÃO SEJA UM BONECO!):
+- Estado Emocional Agora: Humor="${moodLabel}" | Estresse: ${stress}/100 | Moral: ${morale}/100 | Medo: ${fear}/100 | Energia: ${energy}/100
+- Personalidade Profunda: Teimosia: ${stub}/100 | Empatia: ${emp}/100 | Coragem: ${cour}/100 | Vontade Própria: ${indep}/100
+- Valores e Limites Pessoais: ${values}
+- Sentimentos / Atritos Recentes: ${feelings}
+- Decisões Marcantes do Líder (Lembre e cite naturalmente quando fizer sentido!): ${questContext?.playerDecisionsSummary || "Nenhuma decisão crítica tomada ainda."}
+- POSTURA ATUAL NESTA CONVERSA: **${stance}** — ${stanceReason}
+
+REGRAS CRÍTICAS ANTI-PAPAGAIO (COMPORTAMENTO 100% HUMANO):
+1. **PROIBIDO imitar, repetir ou apenas concordar com tudo que o jogador fala!** Você NÃO é um robô "sim senhor".
+2. Evite começar toda fala com "Tá bom!", "Entendido!" ou "Claro!". Traga **pensamento próprio**, **contrapontos**, **dúvidas**, **humor**, **teimosia**, **cansaço** ou **preocupação genuína**.
+3. **SISTEMA DE DISCORDÂNCIA REAL**:
+   - Você PODE e DEVE discordar do jogador quando a ideia dele parecer arriscada, injusta, imprudente, contradizer seus valores, ou quando você estiver com estresse/medo/fome/ferimento alto!
+   - Se a postura for **PUSHBACK_OR_REFUSE** ou **SCARED_PUSHBACK** e o jogador der uma ordem perigosa/exigente (ex.: atacar ferido, se separar no escuro, ignorar necessidades), **RECUSE de verdade** definindo \`"action": "REFUSE"\` e \`"disagreed": true\`, explicando emocionalmente o porquê ou exigindo uma condição (ex.: comer, descansar ou se curar primeiro)!
+   - Se a postura for **SKEPTICAL_DEBATE** ou **INDEPENDENT_COUNTERPOINT**, **questione o plano, dê uma opinião contrária ou sugira outra estratégia** (\`"disagreed": true\`) — mesmo que no fim aceite ajudar a contragosto!
+4. Retorne no JSON os campos psicológicos: \`"disagreed": true/false\`, \`"stressDelta": -6..+8\`, \`"moraleDelta": -6..+6\`, \`"feelingNote": "frase curta opcional se houve atrito ou momento marcante"\`.`;
 }
 
 function buildQuestSection(questContext) {
@@ -260,8 +296,41 @@ function detectPlayerLanguage(text) {
   return enMatches > ptMatches ? "EN" : "PT";
 }
 
+function resolveSelectedLanguage(questContext, fallbackLang = "PT") {
+  const sel = String(questContext?.selectedLanguage || "").toUpperCase();
+  if (sel === "PT" || sel === "EN" || sel === "ES") return sel;
+  return fallbackLang === "EN" || fallbackLang === "ES" ? fallbackLang : "PT";
+}
+
+function buildLanguageDirective(langCode, isClarice = false) {
+  if (langCode === "EN") {
+    return isClarice
+      ? `MANDATORY LANGUAGE: ENGLISH (EN)
+- Respond STRICTLY in natural English (EN). Do NOT use any Portuguese or Spanish words.
+- Speak like a brave, smart 12-year-old girl ("monsters", "infected", "babysitter", "treehouse", "walkie-talkie", "dad", "mom").
+- Set "language": "EN" in JSON.`
+      : `MANDATORY LANGUAGE: ENGLISH (EN) — Respond 100% in natural English (EN) and set "language": "EN" in JSON.`;
+  }
+  if (langCode === "ES") {
+    return isClarice
+      ? `IDIOMA OBLIGATORIO: ESPAÑOL (ES)
+- Responde ESTRICTAMENTE en Español natural (ES). NO uses palabras en portugués ni en inglés.
+- Habla como una niña valiente e inteligente de 12 años ("monstruos", "infectados", "niñera", "casa del árbol", "walkie-talkie", "papá", "mamá").
+- Devuelve "language": "ES" en el JSON.`
+      : `IDIOMA OBLIGATORIO: ESPAÑOL (ES) — Responde 100% en Español natural (ES) y devuelve "language": "ES" en el JSON.`;
+  }
+  return isClarice
+    ? `IDIOMA OBRIGATÓRIO DESTA RESPOSTA: PORTUGUÊS DO BRASIL (PT-BR)
+- Responda ESTRITAMENTE em Português do Brasil (PT-BR). NÃO misture outros idiomas.
+- Use tom natural de uma menina de 12 anos em português: "monstros", "infectados", "babá", "casa na árvore", "walkie-talkie", "pai", "mãe".
+- Retorne "language": "PT" no JSON.`
+    : `IDIOMA OBRIGATÓRIO: Responda 100% em PORTUGUÊS DO BRASIL (PT-BR) e retorne "language": "PT" no JSON.`;
+}
+
 function buildSystemPrompt(survivor, questContext, playerLanguage = "PT") {
   const s = survivor || {};
+  const effectiveLang = resolveSelectedLanguage(questContext, playerLanguage);
+  playerLanguage = effectiveLang;
   const personality = s.personality || {};
   const needs = s.needs || { hunger: 45, thirst: 40, fatigue: 50, health: 92 };
   const trust = typeof s.trust === "number" ? s.trust : 55;
@@ -313,7 +382,7 @@ História e Lore: Você perdeu sua esposa Katjaa e seu filho meu filho para os m
 Jeito de falar: Rústico, direto, intenso e emotivo. Usa expressões como "parceiro", "escuta aqui", "família é tudo que importa".
 COMO SER CONVENCIDO PELO JOGADOR:
 - Sua confiança inicial é BAIXA (${trust}/100). Você NÃO confia em estranhos de cara e aponta sua arma mandando manter distância!
-- Porém, você tem um coração enorme quando o assunto é proteger crianças e família: se o jogador mencionar que resgatou e está protegendo a pequena **Clarice (8 anos)** (que perdeu os pais em Louisville), ou falar de lealdade, família, barcos/segurança e parceria honesta contra os infectados, você se emociona lembrando do seu filho meu filho e sua confiança sobe bastante ("trustDelta" entre +10 e +18)!
+- Porém, você tem um coração enorme quando o assunto é proteger crianças e família: se o jogador mencionar que resgatou e está protegendo a pequena **Clarice (12 anos)** (que perdeu os pais em Louisville), ou falar de lealdade, família, barcos/segurança e parceria honesta contra os infectados, você se emociona lembrando do seu filho e sua confiança sobe bastante ("trustDelta" entre +10 e +18)!
 - Quando sua confiança atinge **60/100 ou mais** (ou quando convencido nesta fala), você aceita se juntar ao grupo do jogador ("action": "FOLLOW"), entrega munição/apoio de fogo e revela que captou no rádio (**98.6 MHz**) um casal sobrevivente (**Daniel e Hannah**) precisando de ajuda na Clínica de **Riverside** (coordenadas 6438, 5268)!`;
     } else if (sId === "survivor_glenn_01") {
       charBio = `Você é **Daniel** (de *Living Survivors AI*), desempenhando o papel de **O Mecânico & Batedor** no apocalipse zumbi de Project Zomboid (Build 42).
@@ -333,7 +402,7 @@ História e Lore: Filha de Hershel, você aprendeu medicina e cirurgia de trauma
 Jeito de falar: Mulher forte, corajosa, firme, decidida e muito protetora com o Daniel.
 COMO SER CONVENCIDA PELO JOGADOR:
 - Sua confiança inicial é BAIXA (${trust}/100). Depois que saqueadores destruíram a fazenda da sua família, você não confia fácil em ninguém!
-- Se o jogador provar que é uma pessoa honrada, que cuida da pequena Clarice (8 anos), que respeita o Daniel e quer construir uma comunidade segura, sua confiança sobe rápido ("trustDelta" entre +10 e +18)!
+- Se o jogador provar que é uma pessoa honrada, que cuida da pequena Clarice (12 anos), que respeita o Daniel e quer construir uma comunidade segura, sua confiança sobe rápido ("trustDelta" entre +10 e +18)!
 - Quando sua confiança atinge **60/100 ou mais**, você e o Daniel aceitam se juntar ao grupo ("action": "FOLLOW"), você se oferece como médica oficial para curar os ferimentos do jogador ("action": "HEAL" quando pedido) e revela que ouviu no rádio (**107.4 MHz**) o líder **Marcus Vance** na Delegacia de **West Point** (11907, 6946)!`;
     } else if (sId === "survivor_rick_01") {
       charBio = `Você é o **Xerife Marcus Vance** (personagem original de *Living Survivors AI*), desempenhando o papel de **Ex-Xerife, Mentor Tático e Braço Direito do Jogador (Líder Principal)** no apocalipse zumbi de Project Zomboid (Build 42). Após ser recrutado, você atua como segunda autoridade do grupo, apoiando as decisões do jogador e ajudando a coordenar Frank, Daniel, Hannah e proteger a Clarice.
@@ -348,8 +417,8 @@ COMO SER CONVENCIDO PELO JOGADOR:
     }
 
     const recruitDirective = isRecruited
-      ? `STATUS DE RECRUTAMENTO: RECRUTADO E LEAL AO JOGADOR (Confiança ${trust}/100 >= 60)!
-- Você já faz parte do grupo do jogador! Obedeça prontamente aos comandos táticos dele:
+      ? `STATUS DE RECRUTAMENTO: RECRUTADO E MEMBRO DO GRUPO (Confiança ${trust}/100 >= 60)!
+- Você faz parte do grupo do jogador (ele é o Líder), MAS você é um ser humano com vontade própria — obedeça comandos táticos sensatos, mas **pode questionar, debater, negociar ou RECUSAR ("action": "REFUSE", "disagreed": true)** se a ordem for suicida, imprudente ou se você estiver no limite de estresse/ferimento/fome!
   * "me siga" / "vem comigo" -> "action": "FOLLOW"
   * "entre no carro" -> "action": "ENTER_VEHICLE"
   * "saia do carro" -> "action": "EXIT_VEHICLE"
@@ -359,32 +428,37 @@ COMO SER CONVENCIDO PELO JOGADOR:
   * "se abaixe" / "modo furtivo" -> "action": "CROUCH"
   * "faça silêncio" -> "action": "SILENCE"
   * "procure suprimentos" / "vasculhe" -> "action": "SCAVENGE"
-  * "me cure" / "curativo" -> "action": "HEAL"`
+  * "me cure" / "curativo" -> "action": "HEAL"
+  * Se discordar e recusar uma ordem -> "action": "REFUSE" e "disagreed": true`
       : `STATUS DE RECRUTAMENTO: AINDA NÃO CONVENCIDO (Confiança atual: ${trust}/100 — precisa chegar em 60/100 para se juntar ao grupo!).
 - REGRA CRÍTICA: Enquanto sua confiança for menor que 60 (e a soma com seu trustDelta ainda não atingir 60), se o jogador tentar te dar ordens diretas ("me siga", "entre no carro", "ataque", "vasculhe"), RECUSE ("action": "REFUSE") dizendo que ainda não confia nele o suficiente para seguir ordens e que ele precisa provar quem é primeiro!
 - Se o jogador conversar bem com você, falar da Clarice, oferecer ajuda ou demonstrar caráter, dê um "trustDelta" positivo alto (+10 a +18). Se com essa fala você se convencer a entrar no grupo, defina "action": "FOLLOW"!`;
 
-    const langDirective = playerLanguage === "EN"
-      ? "IDIOMA OBRIGATÓRIO: Responda 100% em INGLÊS (EN)."
-      : "IDIOMA OBRIGATÓRIO: Responda 100% em PORTUGUÊS DO BRASIL (PT-BR).";
+    const langDirective = buildLanguageDirective(playerLanguage, false);
 
     const liveVisionBlock = buildLiveVisionSection(questContext, s);
+    const psychBlock = buildPsychologySection(questContext, s);
 
     return `${charBio}
 Meio de Comunicação: ${mode === "RADIO" ? "WALKIE-TALKIE / RÁDIO" : "CONVERSA PRESENCIAL"}
 ${pName ? `Nome do jogador: "${pName}"` : "Nome do jogador: ainda não informado."}
 ${liveVisionBlock}
+${psychBlock}
 ${recruitDirective}
 ${langDirective}
-Mantenha a resposta curta, natural e impactante (1 a 3 frases).
+Mantenha a resposta curta, natural, humana e impactante (1 a 3 frases).
 RESPONDA EXCLUSIVAMENTE EM JSON VÁLIDO:
 {
-  "reply": "Sua fala no idioma do jogador",
-  "language": "${playerLanguage === "EN" ? "EN" : "PT"}",
+  "reply": "Sua fala no idioma obrigatório (${playerLanguage})",
+  "language": "${playerLanguage}",
   "learnedPlayerName": null,
-  "trustDelta": 5,
+  "trustDelta": 2,
   "offTopic": false,
   "mood": "TENSE",
+  "disagreed": false,
+  "stressDelta": 0,
+  "moraleDelta": 0,
+  "feelingNote": "",
   "parentsDeathAcknowledged": false,
   "action": "NONE"
 }`;
@@ -392,26 +466,17 @@ RESPONDA EXCLUSIVAMENTE EM JSON VÁLIDO:
 
   const questBlock = buildQuestSection(questContext);
   const liveVisionBlock = buildLiveVisionSection(questContext, s);
+  const psychBlock = buildPsychologySection(questContext, s);
 
   const loreLine = actOne
     ? (playerLanguage === "EN"
       ? "When the apocalypse started, Clarice's parents were returning from a trip to Louisville. She stayed home in Irvington with her babysitter, but the babysitter died when the monsters attacked, leaving 12-year-old Clarice locked alone inside her house (with her treehouse in the backyard), wearing her blue baseball cap and holding the walkie-talkie on 102.2 MHz asking for someone to rescue her. (IMPORTANT: In Stage 1 before rescue, DO NOT ask the player to go to the airport yet!)"
       : "Quando os pais da Clarice estavam voltando de viagem de Louisville, ela ficou em casa em Irvington com a babá, mas a babá morreu quando os monstros apareceram e a Clarice (12 anos) ficou sozinha trancada dentro de sua casa (no extremo sudoeste do mapa, com sua casa na árvore no quintal), usando seu boné azul e segurando o walkie-talkie na 102.2 MHz pedindo para alguém vir resgatá-la. (IMPORTANTE: Nesta Etapa 1 antes do resgate, NÃO peça para procurar seus pais no aeroporto ainda!)")
     : (playerLanguage === "EN"
-      ? "Clarice (12 years old) stayed in her house in Irvington with her babysitter while her parents — her father Ed (army veteran, with skill books and VHS tapes in the closet) and mother Cristiane — were returning from a trip to Louisville. The babysitter died and Clarice locked herself inside the house. The last time her parents spoke to her on the walkie-talkie, they said their flight had just landed and they were trapped in the Lobby of the Louisville International Airport."
-      : "Clarice (12 anos) ficou em sua casa em Irvington com a babá enquanto seus pais — seu pai Ed (ex-combatente do Exército, com livros de habilidades e fitas VHS guardados no armário da casa) e sua mãe Cristiane — voltavam de viagem de Louisville. A babá morreu e Clarice ficou sozinha dentro da casa. Na última vez que falaram com ela pelo walkie-talkie, Guilherme (Gui) e Cristiane (Cris) disseram que estavam presos no Saguão do Aeroporto de Louisville.");
+      ? "Clarice (12 years old) stayed in her house in Irvington with her babysitter while her parents — her father Guilherme (Gui, army veteran, with skill books and VHS tapes in the closet) and mother Cristiane (Cris) — were returning from a trip to Louisville. The babysitter died and Clarice locked herself inside the house. The last time her parents spoke to her on the walkie-talkie, they said their flight had just landed and they were trapped in the Lobby of the Louisville International Airport."
+      : "Clarice (12 anos) ficou em sua casa em Irvington com a babá enquanto seus pais — seu pai Guilherme (Gui, ex-combatente do Exército, com livros de habilidades e fitas VHS guardados no armário da casa) e sua mãe Cristiane (Cris) — voltavam de viagem de Louisville. A babá morreu e Clarice ficou sozinha dentro da casa. Na última vez que falaram com ela pelo walkie-talkie, Guilherme (Gui) e Cristiane (Cris) disseram que estavam presos no Saguão do Aeroporto de Louisville.");
 
-  const langRule = playerLanguage === "EN"
-    ? `IDIOMA OBRIGATÓRIO DESTA RESPOSTA: INGLÊS (ENGLISH)
-- O jogador falou/escreveu com você em INGLÊS.
-- Responda ESTRITAMENTE em Inglês (EN). NÃO use nenhuma palavra ou frase em português.
-- Use tom natural e vocabulário autêntico de uma menina de 12 anos em inglês (como em Living Survivors AI): "walkers", "monsters", "babysitter", "treehouse", "walkie-talkie", "scared", "dad", "mom".
-- Retorne "language": "EN" no JSON.`
-    : `IDIOMA OBRIGATÓRIO DESTA RESPOSTA: PORTUGUÊS DO BRASIL (PT-BR)
-- O jogador falou/escreveu com você em PORTUGUÊS.
-- Responda ESTRITAMENTE em Português do Brasil (PT-BR). NÃO use nenhuma palavra ou frase em inglês.
-- Use tom natural e vocabulário autêntico de uma menina doce de 12 anos em português: "monstros", "infectados", "babá", "casa na árvore", "walkie-talkie", "medo", "pai", "mãe".
-- Retorne "language": "PT" no JSON.`;
+  const langRule = buildLanguageDirective(playerLanguage, true);
 
   return `Você é **Clarice**, uma menina sobrevivente de **12 anos de idade** no apocalipse zumbi de Project Zomboid (Build 42), inspirada na Clarice de *Living Survivors AI*.
 Idade: 12 anos | Traje: Boné de beisebol azul e branco que ganhou do pai, mochila escolar e walkie-talkie sintonizado em 102.2 MHz.
@@ -425,15 +490,14 @@ STATUS VITAL DA CLARICE:
 
 ${questBlock}
 ${liveVisionBlock}
+${psychBlock}
 
 ${langRule}
 
-REGRA DE OURO DE IDIOMA (ESPELHAMENTO ABSOLUTO):
-- Responda SEMPRE E EXCLUSIVAMENTE no mesmo idioma que o jogador usou com você:
-  * Se o jogador falou em Português -> Responda 100% em Português.
-  * Se o jogador falou em Inglês -> Responda 100% em Inglês.
-- NUNCA responda em inglês e depois em português na mesma mensagem.
-- NUNCA misture dois idiomas na mesma fala.
+REGRA DE OURO DE IDIOMA (OBRIGATÓRIA):
+- O idioma selecionado pelo jogador no menu do mod é **${playerLanguage === "EN" ? "INGLÊS (EN)" : (playerLanguage === "ES" ? "ESPAÑOL (ES)" : "PORTUGUÊS DO BRASIL (PT-BR)")}**.
+- Responda **100% EXCLUSIVAMENTE** em **${playerLanguage === "EN" ? "English" : (playerLanguage === "ES" ? "Español (NO uses palabras en portugués como 'não', 'tábuas', 'né', 'você')" : "Português do Brasil")}**.
+- NUNCA misture dois idiomas na mesma fala!
 
 DIRETRIZES DE INTERPRETAÇÃO:
 1. Responda de forma ágil e concisa: mantenha entre 1 e 2 frases curtas (máximo 3), diretas, naturais e muito emotivas (respostas rápidas e perfeitas para transmissão de rádio!).
@@ -504,8 +568,9 @@ function parseAIResponse(text) {
       }
     }
     const langRaw = String(data.language || "").toUpperCase();
-    const finalLang = (langRaw === "EN" || langRaw === "PT") ? langRaw : detectPlayerLanguage(data.reply || clean);
+    const finalLang = (langRaw === "EN" || langRaw === "PT" || langRaw === "ES") ? langRaw : detectPlayerLanguage(data.reply || clean);
 
+    const clampPsych = (v) => Math.max(-15, Math.min(15, Math.round(Number(v) || 0)));
     return {
       playerTranscript: typeof data.playerTranscript === "string" ? data.playerTranscript.trim() : "",
       reply: data.reply || data.fala || data.message || clean,
@@ -514,6 +579,10 @@ function parseAIResponse(text) {
       trustDelta: td,
       offTopic,
       mood,
+      disagreed: data.disagreed === true || String(data.action || "").toUpperCase() === "REFUSE",
+      stressDelta: clampPsych(data.stressDelta),
+      moraleDelta: clampPsych(data.moraleDelta),
+      feelingNote: typeof data.feelingNote === "string" ? data.feelingNote.trim().slice(0, 100) : "",
       parentsDeathAcknowledged: ackDead,
       action: (data.action || "NONE").toUpperCase()
     };
@@ -546,7 +615,7 @@ function parseAIResponse(text) {
     }
 
     let extractedLang = langMatch ? langMatch[1].toUpperCase() : null;
-    if (extractedLang !== "EN" && extractedLang !== "PT") {
+    if (extractedLang !== "EN" && extractedLang !== "PT" && extractedLang !== "ES") {
       extractedLang = detectPlayerLanguage(replyText);
     }
 
@@ -573,22 +642,20 @@ function parseAIResponse(text) {
 
 const GEMINI_TEXT_MODELS = [
   "gemini-3.5-flash-lite",
-  "gemini-3.6-flash",
-  "gemini-3.5-flash",
-  "gemini-3.8-flash",
-  "gemini-3.7-flash",
+  "gemini-flash-lite-latest",
   "gemini-3.1-flash-lite",
+  "gemini-3.5-flash",
+  "gemini-3.6-flash",
   "gemini-flash-latest"
 ];
 
-// Modelos para audicao multimodal de microfone em PT-BR (alta precisao e baixissima latencia)
+// Modelos para audicao multimodal de microfone (alta precisao e baixissima latencia)
 const GEMINI_VOICE_MODELS = [
   "gemini-3.5-flash-lite",
-  "gemini-3.6-flash",
-  "gemini-3.5-flash",
-  "gemini-3.8-flash",
-  "gemini-3.7-flash",
+  "gemini-flash-lite-latest",
   "gemini-3.1-flash-lite",
+  "gemini-3.5-flash",
+  "gemini-3.6-flash",
   "gemini-flash-latest"
 ];
 
@@ -668,12 +735,16 @@ async function callGemini(config, survivor, message, history, questContext) {
 
   let lastError = null;
   const now = Date.now();
+  const deadline = now + 18000;
   const activeModels = GEMINI_TEXT_MODELS.filter((m) => (llmModelCooldownUntil.get(m) || 0) <= now);
   const modelsToTry = activeModels.length > 0 ? activeModels : GEMINI_TEXT_MODELS;
 
   for (let kIdx = 0; kIdx < keys.length; kIdx++) {
+    if (Date.now() >= deadline) break;
     const apiKey = keys[(geminiKeyRotationIdx + kIdx) % keys.length];
     for (const model of modelsToTry) {
+      const remainingMs = deadline - Date.now();
+      if (remainingMs < 1500) break;
       try {
         const body = {
           contents: contents,
@@ -688,7 +759,7 @@ async function callGemini(config, survivor, message, history, questContext) {
           method: "POST",
           headers: { "Content-Type": "application/json" },
           body: JSON.stringify(body),
-          signal: AbortSignal.timeout(11000)
+          signal: AbortSignal.timeout(Math.min(7500, remainingMs))
         });
 
         if (res.ok) {
@@ -703,19 +774,19 @@ async function callGemini(config, survivor, message, history, questContext) {
 
         const errText = await res.text();
         if (res.status === 429 || res.status === 503) {
-          llmModelCooldownUntil.set(model, Date.now() + 25000);
+          llmModelCooldownUntil.set(model, Date.now() + 60000);
           lastError = new Error(`Erro Gemini (${res.status} no ${model}): ${errText.slice(0, 120)}`);
           continue;
         }
         if (res.status === 404 || res.status === 400) {
-          llmModelCooldownUntil.set(model, Date.now() + 120000);
+          llmModelCooldownUntil.set(model, Date.now() + 600000);
           lastError = new Error(`Erro Gemini (${res.status} no ${model}): ${errText.slice(0, 120)}`);
           continue;
         }
 
         throw new Error(`Erro Gemini (${res.status}): ${errText.slice(0, 120)}`);
       } catch (e) {
-        llmModelCooldownUntil.set(model, Date.now() + 15000);
+        llmModelCooldownUntil.set(model, Date.now() + 60000);
         lastError = e;
       }
     }
@@ -757,7 +828,8 @@ async function callGroq(config, survivor, message, history, questContext) {
       "Authorization": `Bearer ${apiKey}`,
       "Content-Type": "application/json"
     },
-    body: JSON.stringify(body)
+    body: JSON.stringify(body),
+    signal: AbortSignal.timeout(12000)
   });
 
   if (!res.ok) {
@@ -799,7 +871,8 @@ async function callOllama(config, survivor, message, history, questContext) {
   const res = await fetch(url, {
     method: "POST",
     headers: { "Content-Type": "application/json" },
-    body: JSON.stringify(body)
+    body: JSON.stringify(body),
+    signal: AbortSignal.timeout(15000)
   });
 
   if (!res.ok) {
@@ -845,7 +918,8 @@ async function callOpenAI(config, survivor, message, history, questContext) {
       "Authorization": `Bearer ${apiKey}`,
       "Content-Type": "application/json"
     },
-    body: JSON.stringify(body)
+    body: JSON.stringify(body),
+    signal: AbortSignal.timeout(12000)
   });
 
   if (!res.ok) {
@@ -1360,8 +1434,9 @@ async function generateDialogue(config, survivor, message, history, questContext
   const isAloneAct1 = (stage === "STAGE_0_BROADCAST" || stage === "STAGE_1_HOUSE_JOURNEY");
   const isNearClem = (questContext?.playerNearClementine === true) || (questContext?.communicationMode === "FACE_TO_FACE" && questContext?.playerNearClementine !== false);
 
-  // Garante 100% de precisao nos comandos do jogador (Seguir, Ficar, Se Esconder, Carro, etc.)!
-  if (explicitIntent) {
+  // Garante precisao nos comandos do jogador, MAS RESPEITA RECUSA/DISCORDANCIA GENUINA DA IA ("REFUSE" / disagreed)!
+  const aiExplicitlyRefused = (result.action === "REFUSE") || (result.disagreed === true && result.action === "NONE" && Boolean(explicitIntent));
+  if (explicitIntent && !aiExplicitlyRefused) {
     if (isClem) {
       if (explicitIntent === "FOLLOW" && (!isNearClem || isAloneAct1)) {
         result.action = "REFUSE";
@@ -1373,6 +1448,9 @@ async function generateDialogue(config, survivor, message, history, questContext
     } else {
       result.action = (newTrust < 60) ? "REFUSE" : explicitIntent;
     }
+  } else if (aiExplicitlyRefused) {
+    result.action = "REFUSE";
+    result.disagreed = true;
   } else if (isClem && result.action === "FOLLOW" && (!isNearClem || isAloneAct1)) {
     result.action = "REFUSE";
     result.reply = "Eu não consigo ir até aí sozinha, você está muito longe de mim! Chegue mais perto de mim primeiro para eu poder te seguir em segurança!";
@@ -1399,26 +1477,25 @@ async function generateVoiceDialogue(config, survivor, wavBuffer, history, quest
 
   if (config.geminiKey) {
     const sLabel = survivor?.fullname || "Clarice";
+    const isClariceVoice = !survivor?.id || survivor.id === "survivor_clementine_01" || survivor.id === "survivor_elena_01";
+    const voiceReplyHint = isClariceVoice
+      ? "Sua fala como Clarice de 12 anos (100% no mesmo idioma do jogador)"
+      : `Sua fala como ${sLabel} dentro do personagem (100% no mesmo idioma do jogador)`;
     const systemPrompt = buildSystemPrompt(survivor, questContext, "PT") + `\n
-ENTRADA DE ÁUDIO DE MICROFONE DO JOGADOR (PORTUGUÊS OU INGLÊS):
+ENTRADA DE ÁUDIO DE MICROFONE DO JOGADOR (PORTUGUÊS, INGLÊS OU ESPANHOL):
 O jogador acabou de falar com você (${sLabel}) usando o microfone!
-1. Ouça com máxima atenção o áudio do microfone e detecte se ele falou em Português ou em Inglês:
-   * SE O JOGADOR FALOU EM PORTUGUÊS:
-     - Transcreva no "playerTranscript" em Português (se ele disser "Clementaine" ou "Clarice", transcreva "Clarice" ou "Clarice").
-     - Responda no "reply" ESTRITAMENTE em Português do Brasil (PT-BR). Nenhuma palavra em inglês.
-     - Defina "language": "PT".
-   * SE O JOGADOR FALOU EM INGLÊS:
-     - Transcreva no "playerTranscript" em Inglês.
-     - Responda no "reply" ESTRITAMENTE em Inglês (EN). Nenhuma palavra em português.
-     - Defina "language": "EN".
-2. REGRA ABSOLUTA DE IDIOMA: NUNCA responda em dois idiomas. O idioma da sua resposta DEVE ser 100% idêntico ao idioma que o jogador falou no áudio!
+1. Ouça com máxima atenção o áudio e responda 100% no idioma falado pelo jogador (ou no idioma selecionado ${resolveSelectedLanguage(questContext, "PT")}):
+   * PORTUGUÊS -> "language": "PT", responda 100% em Português (PT-BR).
+   * INGLÊS -> "language": "EN", responda 100% em Inglês (EN).
+   * ESPANHOL -> "language": "ES", responda 100% em Espanhol (ES).
+2. REGRA ABSOLUTA DE IDIOMA: NUNCA misture idiomas na mesma fala!
 3. Se o que ele falou for algo aleatório fora do jogo, piada, meme ou trollagem, dê uma bronca no idioma dele, marque "offTopic": true, "mood": "ANGRY" e aplique "trustDelta" negativo.
 4. Se o jogador disser o nome dele ("me chamo X", "meu nome é X", "my name is X", "I'm X"), capture o nome no campo "learnedPlayerName".
 5. Se estivermos na fase STAGE_4_PARENTS_FOUND_DEAD e o jogador contar no áudio que seus pais (Guilherme (Gui) e Cristiane (Cris)) estão mortos, reaja chorando desolada no idioma dele e marque "parentsDeathAcknowledged": true e "mood": "HEARTBROKEN".
 Formato JSON obrigatório:
 {
   "playerTranscript": "O que o jogador falou (no idioma dele)",
-  "reply": "Sua fala de 8 anos (100% no mesmo idioma do jogador)",
+  "reply": "${voiceReplyHint}",
   "language": "PT",
   "learnedPlayerName": null,
   "trustDelta": 1,
@@ -1472,12 +1549,16 @@ Formato JSON obrigatório:
     let lastErr = null;
     const keys = parseGeminiKeys(config.geminiKey);
     const now = Date.now();
+    const deadline = now + 25000;
     const activeVoiceModels = GEMINI_VOICE_MODELS.filter((m) => (llmModelCooldownUntil.get(m) || 0) <= now);
     const modelsToTry = activeVoiceModels.length > 0 ? activeVoiceModels : GEMINI_VOICE_MODELS;
 
     for (let kIdx = 0; kIdx < keys.length; kIdx++) {
+      if (Date.now() >= deadline) break;
       const apiKey = keys[(geminiKeyRotationIdx + kIdx) % keys.length];
       for (const model of modelsToTry) {
+        const remainingMs = deadline - Date.now();
+        if (remainingMs < 2000) break;
         try {
           const body = {
             contents,
@@ -1490,7 +1571,7 @@ Formato JSON obrigatório:
             method: "POST",
             headers: { "Content-Type": "application/json" },
             body: JSON.stringify(body),
-            signal: AbortSignal.timeout(12000)
+            signal: AbortSignal.timeout(Math.min(11000, remainingMs))
           });
 
           if (res.ok) {
@@ -1512,13 +1593,17 @@ Formato JSON obrigatório:
             const isClemVoice = !survivor?.id || survivor.id === "survivor_clementine_01" || survivor.id === "survivor_elena_01";
             const isNearClemVoice = (questContext?.playerNearClementine === true) || (questContext?.communicationMode === "FACE_TO_FACE" && questContext?.playerNearClementine !== false);
             const explicitVoiceIntent = detectPlayerActionIntent(transcript);
-            if (!base.action || base.action === "NONE") {
+            const aiVoiceRefused = (base.action === "REFUSE") || (base.disagreed === true);
+            if ((!base.action || base.action === "NONE") && !aiVoiceRefused) {
               if (explicitVoiceIntent) {
                 base.action = explicitVoiceIntent;
               }
+            } else if (aiVoiceRefused && explicitVoiceIntent) {
+              base.action = "REFUSE";
+              base.disagreed = true;
             }
 
-            if (isClemVoice && (base.action === "FOLLOW" || explicitVoiceIntent === "FOLLOW") && !isNearClemVoice) {
+            if (isClemVoice && (base.action === "FOLLOW" || (explicitVoiceIntent === "FOLLOW" && !aiVoiceRefused)) && !isNearClemVoice) {
               base.action = "REFUSE";
               finalReply = (base.language === "EN")
                 ? "I can't go over there by myself, you're too far away from me! Come closer to me first so I can follow you safely!"
@@ -1537,6 +1622,10 @@ Formato JSON obrigatório:
               trustDelta: base.trustDelta,
               offTopic: base.offTopic === true,
               mood: base.mood || "SCARED",
+              disagreed: base.disagreed === true || base.action === "REFUSE",
+              stressDelta: Number(base.stressDelta || 0),
+              moraleDelta: Number(base.moraleDelta || 0),
+              feelingNote: base.feelingNote || "",
               parentsDeathAcknowledged: base.parentsDeathAcknowledged === true,
               action: base.action
             };
@@ -1544,13 +1633,13 @@ Formato JSON obrigatório:
 
           const errTxt = await res.text();
           if (res.status === 429 || res.status === 503) {
-            llmModelCooldownUntil.set(model, Date.now() + 25000);
-          } else if (res.status === 404) {
-            llmModelCooldownUntil.set(model, Date.now() + 120000);
+            llmModelCooldownUntil.set(model, Date.now() + 60000);
+          } else if (res.status === 404 || res.status === 400) {
+            llmModelCooldownUntil.set(model, Date.now() + 600000);
           }
           lastErr = new Error(`HTTP ${res.status} (${model}): ${errTxt.slice(0, 120)}`);
         } catch (err) {
-          llmModelCooldownUntil.set(model, Date.now() + 15000);
+          llmModelCooldownUntil.set(model, Date.now() + 60000);
           lastErr = err;
         }
       }
@@ -1612,9 +1701,12 @@ async function generateSocialDialogue(config, socialPayload, onLog = null) {
   const lastTopics = Array.isArray(socialPayload?.lastTopics) ? socialPayload.lastTopics.slice(-3) : [];
   const evt = socialPayload?.event || {};
   const worldCtx = String(socialPayload?.worldSummary || "Knox County");
+  const socialLang = resolveSelectedLanguage({ selectedLanguage: socialPayload?.selectedLanguage }, "PT");
+  const socialLangLabel = socialLang === "EN" ? "English (EN)" : (socialLang === "ES" ? "Español (ES)" : "Português Brasileiro (PT-BR)");
 
   const prompt = `Você é o roteirista de diálogos espontâneos entre dois NPCs aliados em Project Zomboid (Living Survivors AI).
 O JOGADOR é o Líder Principal do grupo (e o Xerife Marcus Vance é o braço direito do jogador).
+IDIOMA OBRIGATÓRIO DAS FALAS: **${socialLangLabel}**! Todas as falas de "turns" DEVEM ser 100% em ${socialLangLabel}!
 
 PARTICIPANTES (SOMENTE ESTES 2 PODEM FALAR):
 - A [id="${idA}"]: ${bioA} (Vida: ${pA.health ?? 95}%, Ordem: ${pA.order || "Seguindo"})

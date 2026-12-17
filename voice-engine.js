@@ -13,7 +13,7 @@ const { audioIO } = require("./audio-io");
 const SAMPLE_RATE = 24000;
 const CLEMENTINE_VOICE_NAME = "Leda";
 // Elevacao de formantes e pitch (+24% / ~+3.8 semitons) sobre a voz juvenil "Leda",
-// produzindo comprovadamente o timbre genuino, doce e natural de garotinha de 8 a 9 anos (Clementine Temporada 1)!
+// produzindo comprovadamente o timbre genuino, doce e natural da Clarice (12 anos)!
 const CHILD_PITCH_FACTOR = 1.24;
 
 // Perfis vocais FIXOS e EXCLUSIVOS para cada sobrevivente do mod:
@@ -177,9 +177,11 @@ function isEnglishText(text) {
 }
 
 // Limpa marcadores visuais (*KZZZT*, *soluco*, *sniffle*) e formata termos conforme o idioma falado
-function cleanTextForSpeech(rawReply) {
+function cleanTextForSpeech(rawReply, questContext = null) {
   if (!rawReply || typeof rawReply !== "string") return "";
-  const isEn = isEnglishText(rawReply);
+  const selLang = String(questContext?.selectedLanguage || "").toUpperCase();
+  const isEs = selLang === "ES";
+  const isEn = selLang === "EN" || (!selLang && isEnglishText(rawReply));
 
   let s = rawReply
     .replace(/\*[^*]{1,34}\*/g, " ")
@@ -194,6 +196,14 @@ function cleanTextForSpeech(rawReply) {
       .replace(/\b107[.,]4\s*MHz\b/gi, "one oh seven point four megahertz")
       .replace(/\b27th\b|\b27º\b/gi, "twenty seventh")
       .replace(/\bVHS\b/gi, "V H S");
+  } else if (isEs) {
+    s = s
+      .replace(/\b88[.,]4\s*MHz\b/gi, "ochenta y ocho punto cuatro megahercios")
+      .replace(/\b102[.,]2\s*MHz\b/gi, "ciento dos punto dos megahercios")
+      .replace(/\b102[.,]1\s*MHz\b/gi, "ciento dos punto uno megahercios")
+      .replace(/\b94[.,]8\s*MHz\b/gi, "noventa y cuatro punto ocho megahercios")
+      .replace(/\b98[.,]6\s*MHz\b/gi, "noventa y ocho punto seis megahercios")
+      .replace(/\b107[.,]4\s*MHz\b/gi, "ciento siete punto cuatro megahercios");
   } else {
     s = s
       .replace(/\b88[.,]4\s*MHz\b/gi, "oitenta e oito ponto quatro megahertz")
@@ -211,7 +221,7 @@ function cleanTextForSpeech(rawReply) {
     .replace(/\s+/g, " ")
     .trim();
 
-  return s || (isEn ? "Over." : "Câmbio.");
+  return s || (isEn ? "Over." : (isEs ? "Cambio." : "Câmbio."));
 }
 
 // Extrai o PCM cru 16-bit Mono @ 24000Hz tanto de respostas "audio/L16" quanto de respostas "audio/wav" (RIFF)
@@ -248,24 +258,24 @@ function buildShortStylePrefix(questContext, aiMeta = {}) {
     stage === "STAGE_5_TOLD_CLEM_BY_RADIO";
 
   if (isAngry) {
-    return "Say in an upset, angry little girl child voice (8 to 10 years old):";
+    return "Say in an upset, angry young girl voice (12 years old):";
   }
 
   if (isHeartbroken) {
-    return "Say slowly in a heartbroken, crying, trembling little girl child voice (8 to 10 years old):";
+    return "Say slowly in a heartbroken, crying, trembling young girl voice (12 years old):";
   }
 
   if (mode !== "RADIO") {
     if (stage === "STAGE_2_CLEM_RESCUED") {
-      return "Say in a sweet, hopeful, slightly scared innocent little girl child voice (8 to 10 years old):";
+      return "Say in a sweet, hopeful, slightly scared young girl voice (12 years old):";
     }
-    return "Say in a gentle, emotional innocent little girl child voice (8 to 10 years old):";
+    return "Say in a gentle, emotional young girl voice (12 years old):";
   }
 
   if (urg === "CRITICA") {
-    return "Say in a terrified, crying, breathless little girl child voice (8 to 10 years old):";
+    return "Say in a terrified, crying, breathless young girl voice (12 years old):";
   }
-  return "Say in a scared, innocent, pleading little girl child voice (8 to 10 years old):";
+  return "Say in a scared, innocent, pleading young girl voice (12 years old):";
 }
 
 async function callGeminiEmotionalTts(geminiKey, spokenText, questContext, aiMeta = {}, onLog = null, survivor = null) {
@@ -729,7 +739,7 @@ function renderElenaVoiceWav(rawPcm24kBuffer, questContext, volumeBoost = 1.5, a
 
 // Pipeline completo: Sintetiza a voz exclusiva do sobrevivente (Clementine, Kenny, Glenn, Maggie, Rick) + Filtro Walkie-Talkie + Toca no Windows
 async function speakElenaReply(config, replyText, questContext, onLog, aiMeta = {}, survivor = null) {
-  const spokenText = cleanTextForSpeech(replyText);
+  const spokenText = cleanTextForSpeech(replyText, questContext);
   if (!spokenText) return { ok: false, reason: "empty_text" };
 
   const profile = getSurvivorVoiceProfile(survivor, questContext);
